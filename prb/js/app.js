@@ -30,6 +30,11 @@
     return true;
   }
 
+  /* Lo que se abre desde el buscador todavía no vive en la app. Apenas alguien deja algo (puntaje,
+   * reseña, me gusta, lectura, GIF o fotos) hay que guardar también la ficha: si no, la reseña
+   * queda colgada de un id que nadie conoce y no aparece en ningún lado. */
+  function keepBook(b) { if (!books.some((x) => x.id === b.id)) addExtraBook({ ...b }); }
+
   // avatars are shared with PWM (one level up)
   const PHOTOS = { bian: '../assets/bian.jpg', luke: '../assets/luke.jpg' };
   const photoOf = (uid) => (users[uid] && users[uid].photo) || PHOTOS[uid] || null;
@@ -381,8 +386,10 @@
       `<button class="hamburger" id="hamburger" aria-label="Abrir menú">${icon('menu')}</button>` +
       `<a class="logo" href="#home" aria-label="PRB — Project Read Books"><img src="assets/logo-prb.svg?v=46" alt="PRB" width="540" height="178" /></a>` +
       `<nav class="nav" id="nav">${NAV.map((n) => `<a href="#${n.id}" data-route="${n.id}" class="${n.id === route ? 'is-active' : ''}">${n.label}</a>`).join('')}` +
+      `<button type="button" class="nav__x nav__search" id="nav-search">${icon('search')} Buscador</button>` +   // en el celu la lupa vive en el menú
       `<a class="nav__x" href="../index.html">${icon('movie')} Pelis</a></nav>` +
-      `<div class="header__right"><button class="icon-btn hdr-notif" id="hdr-notif" title="Notificaciones" aria-label="Notificaciones${unread ? ` · ${unread} nueva(s)` : ''}">${icon('notifications')}` +
+      `<div class="header__right"><button class="icon-btn hdr-search" id="hdr-search" title="Buscador" aria-label="Buscador">${icon('search')}</button>` +
+      `<button class="icon-btn hdr-notif" id="hdr-notif" title="Notificaciones" aria-label="Notificaciones${unread ? ` · ${unread} nueva(s)` : ''}">${icon('notifications')}` +
       (unread ? `<span class="hdr-badge">${unread > 9 ? '9+' : unread}</span>` : '') + `</button><div class="user-chip">` +
       `<button type="button" class="user-chip__name profile-link"${u ? ` data-profile-user="${escapeHtml(u.id)}"` : ''} title="Ver mi perfil">${u ? escapeHtml(u.name) : ''}</button>` +
       `<button type="button" class="user-chip__avatar" id="user-chip" title="Tu cuenta" aria-label="Abrir tu cuenta" aria-haspopup="true">` +
@@ -391,6 +398,8 @@
     header.querySelectorAll('[data-route]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); setRoute(a.dataset.route); $('#nav', header).classList.remove('nav--open'); }));
     $('.logo', header).addEventListener('click', (e) => { e.preventDefault(); setRoute('home'); $('#nav', header).classList.remove('nav--open'); });
     $('#hamburger', header).addEventListener('click', () => $('#nav', header).classList.toggle('nav--open'));
+    $('#hdr-search', header).addEventListener('click', openBookFinder);
+    $('#nav-search', header).addEventListener('click', () => { $('#nav', header).classList.remove('nav--open'); openBookFinder(); });
     $('#hdr-notif', header).addEventListener('click', openNotifications);
     $('#user-chip', header).addEventListener('click', openUserMenu);
     header.hidden = false;
@@ -1195,6 +1204,40 @@
   function onPickKey(e) { if (e.key === 'Escape') closePickSheet(); }
   function closePickSheet() { const el = document.getElementById('picksheet'); if (el) { el.innerHTML = ''; el.hidden = true; } document.body.style.overflow = ''; document.removeEventListener('keydown', onPickKey); }
 
+  /* ---------- buscador del header: sólo libros ---------- */
+  // Los libros de la casa tienen id propio y los de Open Library otro: el mismo libro se reconoce
+  // por título + apellido. Sin esto aparecería dos veces y las reseñas se repartirían.
+  function bookKey(b) { return `${K.fold(b.title)}|${K.fold(b.author).split(' ').pop()}`; }
+  function openBookFinder() {
+    const u = currentUser();
+    const used = (b, uid) => { const v = verdictOf(b.id, uid); return v.rating != null || !!v.review || v.liked || !!store.getReading(b.id, uid).status; };
+    const weight = (b) => (used(b, u.id) ? 2 : Object.keys(users).some((uid) => used(b, uid)) ? 1 : 0);
+    const known = new Map();
+    books.forEach((b) => {
+      const key = bookKey(b), w = weight(b), prev = known.get(key);
+      if (!prev || w > prev.w) known.set(key, { b, w });
+    });
+    const row = (key, b, load) => ({
+      key, title: b.title, meta: [b.author, b.year].filter(Boolean).join(' · '),
+      thumb: coverArt({ ...b, cover: b.cover && b.cover.replace('-L.jpg', '-M.jpg') }),
+      score: load ? null : verdictOf(b.id, u.id).rating, load: load || (() => b),
+    });
+    K.openFinder({
+      placeholder: 'Buscar libro, autor o ISBN…',
+      hint: 'Escribí el título, el autor o el ISBN y entrá directo a reseñarlo.',
+      localLabel: 'En PRB',
+      local: (q) => [...known].map(([key, { b }]) => ({ key, b, s: K.matchScore(q, b.title, b.author) }))
+        .filter((x) => x.s).sort((a, b) => b.s - a.s || a.b.title.localeCompare(b.b.title)).slice(0, 5)
+        .map(({ key, b }) => row(key, b)),
+      remote: async (q) => (await PRB.api.search(q)).map((it) => {
+        const id = PRB.bookId(it.key), same = books.find((b) => b.id === id);
+        const key = bookKey(same || it), mine = known.get(key);
+        return mine ? row(key, mine.b) : row(key, { ...it, id }, () => PRB.api.add(it));
+      }),
+      onPick: (b) => openSheet(b),
+    });
+  }
+
   /* ---------- add-book live search (Open Library) ---------- */
   let addBookIsbnMode = false;
   function openAddBook(onAdded, options = {}) {
@@ -1357,6 +1400,7 @@
     scope.querySelectorAll('[data-rb-set]').forEach((btn) => btn.addEventListener('click', () => {
       if (guestBlock()) return;
       const v = btn.dataset.rbSet;
+      if (v !== 'none') keepBook(b);
       if (v === 'reading') store.setReading(b.id, u.id, { status: 'reading', startedAt: store.getReading(b.id, u.id).startedAt || todayISO() });
       else if (v === 'read') store.setReading(b.id, u.id, { status: 'read', finishedAt: store.getReading(b.id, u.id).finishedAt || todayISO() });
       else store.setReading(b.id, u.id, { status: null });
@@ -1369,6 +1413,7 @@
       if (k === 'page' || k === 'pageTotal') val = inp.value === '' ? null : +inp.value;
       else if (k === 'chapter') val = inp.value.trim() || null;
       else val = inp.value || null; // dates
+      if (val != null) keepBook(b);
       store.setReading(b.id, u.id, { [k]: val });
       const pctEl = scope.querySelector('[data-rb-pct]'); if (pctEl) { const p = readingPercent(store.getReading(b.id, u.id)); pctEl.textContent = p != null ? p + '%' : ''; }
     }));
@@ -1528,6 +1573,7 @@
     };
     const commit = () => {
       draw();
+      if (list.length) keepBook(b);
       store.saveReviewPics(b.id, u.id, list).then((ok) => { if (!ok) K.toast('No pude guardar las fotos. Probá de nuevo.', 'bad'); });
     };
     if (store.reviewPicsCached(b.id, u.id) == null) store.loadReviewPics(b.id, u.id).then((l) => { if (l && !list.length) { list = l; draw(); } });
@@ -1612,18 +1658,26 @@
       $('#save-review', sheet).addEventListener('click', () => {
         if (guestBlock()) return;
         const nextReview = $('#review', sheet).value.trim();
+        if (nextReview) keepBook(b);
         store.setReview(b.id, u.id, nextReview);
         publishReviewActivity(b, me.review, nextReview);
         if (editingReview) { openSheet(b, { mode: 'review', reviewUserId: u.id }); return; }
         const f = $('#saved-flag', sheet); f.classList.add('show'); setTimeout(() => f.classList.remove('show'), 1600);
       });
-      if (!editingReview) $('#review', sheet).addEventListener('blur', (e) => { if (!isGuest()) store.setReview(b.id, u.id, e.target.value.trim()); });
+      if (!editingReview) $('#review', sheet).addEventListener('blur', (e) => {
+        const text = e.target.value.trim();
+        if (isGuest() || text === verdictOf(b.id, u.id).review.trim()) return;   // tocar el campo y salir no guarda nada
+        if (text) keepBook(b);
+        store.setReview(b.id, u.id, text);
+      });
       const reopen = () => openSheet(b, editingReview ? { mode: 'review', reviewUserId: u.id, editing: true } : {});
       const gifBtn = $('#review-gif-btn', sheet);
       if (gifBtn) gifBtn.addEventListener('click', () => {
         if (guestBlock()) return;
-        const rv = $('#review', sheet); if (rv) store.setReview(b.id, u.id, rv.value.trim());
-        K.pickGif((url) => { store.setReviewGif(b.id, u.id, url); reopen(); });
+        const rv = $('#review', sheet), text = rv ? rv.value.trim() : '';
+        if (text) keepBook(b);
+        if (rv && text !== verdictOf(b.id, u.id).review.trim()) store.setReview(b.id, u.id, text);
+        K.pickGif((url) => { keepBook(b); store.setReviewGif(b.id, u.id, url); reopen(); });
       });
       const gifRm = $('#review-gif-remove', sheet);
       if (gifRm) gifRm.addEventListener('click', () => { if (guestBlock()) return; store.setReviewGif(b.id, u.id, null); reopen(); });
@@ -1672,10 +1726,10 @@
     widget.addEventListener('pointerleave', () => setV(value));
     widget.addEventListener('pointerdown', (e) => { value = fromX(e.clientX); commit(); });
     widget.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { value = Math.min(5, value + 0.5); commit(); e.preventDefault(); } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { value = Math.max(0, value - 0.5); commit(); e.preventDefault(); } });
-    function commit() { if (guestBlock()) return setV(typeof initial === 'number' ? initial : 0); setV(value); store.setRating(b.id, u.id, value || null); const c = $('#rate-clear', sheet); if (c) c.hidden = !value; }
+    function commit() { if (guestBlock()) return setV(typeof initial === 'number' ? initial : 0); setV(value); if (value) keepBook(b); store.setRating(b.id, u.id, value || null); const c = $('#rate-clear', sheet); if (c) c.hidden = !value; }
   }
 
-  function toggleLike(b, btn, relabel) { if (guestBlock()) return; const u = currentUser(); store.toggleLike(b.id, u.id); const liked = store.get(b.id, u.id).liked; btn.classList.toggle('is-liked', liked); btn.classList.add('pop'); setTimeout(() => btn.classList.remove('pop'), 360); if (relabel) btn.innerHTML = `${icon('favorite')} ${liked ? 'Te gusta' : 'Me gusta'}`; }
+  function toggleLike(b, btn, relabel) { if (guestBlock()) return; const u = currentUser(); keepBook(b); store.toggleLike(b.id, u.id); const liked = store.get(b.id, u.id).liked; btn.classList.toggle('is-liked', liked); btn.classList.add('pop'); setTimeout(() => btn.classList.remove('pop'), 360); if (relabel) btn.innerHTML = `${icon('favorite')} ${liked ? 'Te gusta' : 'Me gusta'}`; }
 
   /* ============================================================= PERFIL */
   const PROFILE_MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -2061,7 +2115,7 @@
       painting = true;
       requestAnimationFrame(() => {
         painting = false; mergeExtras(); refreshUsers();
-        const busy = !$('#sheet').hidden || $('#confirm').hidden === false || document.getElementById('picksheet')?.hidden === false || document.getElementById('addbook')?.hidden === false || document.getElementById('notification-center');
+        const busy = !$('#sheet').hidden || $('#confirm').hidden === false || document.getElementById('picksheet')?.hidden === false || document.getElementById('addbook')?.hidden === false || document.getElementById('finder') || document.getElementById('notification-center');
         renderHeader();
         if (!busy) renderRoute();
       });

@@ -75,7 +75,7 @@ PRB.api = {
     u.searchParams.set('fields', 'key,title,author_name,first_publish_year,cover_i,subject');
     u.searchParams.set('limit', '12');
     const r = await fetch(u);
-    if (!r.ok) return [];
+    if (!r.ok) throw new Error('openlibrary ' + r.status);   // que se note que falló, en vez de "sin resultados"
     return ((await r.json()).docs || []).filter((d) => d.title && d.key).slice(0, 12).map((d) => ({
       key: d.key, title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || null,
       cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : null, subjects: d.subject || [],

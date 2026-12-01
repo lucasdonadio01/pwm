@@ -1342,8 +1342,160 @@ window.APPKIT = (function () {
     });
   }
 
+  /* ============================================================ buscador (la lupa del header)
+   * Compara sin tildes, mayúsculas ni signos: "senor anillos" encuentra "El señor de los anillos"
+   * y "spiderman" encuentra "Spider-Man". */
+  const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC')
+    .toLowerCase().replace(/['’‘´`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /** Qué tan bien pega lo escrito con un título: 0 = nada, 5 = idéntico. `also` suma autor o director. */
+  function matchScore(query, title, also) {
+    const q = fold(query), t = fold(title);
+    if (!q) return 0;
+    if (t === q) return 5;
+    if (t.startsWith(q)) return 4;
+    const tokens = q.split(' '), words = t.split(' ');
+    const allIn = (list) => tokens.every((tok) => list.some((w) => w.startsWith(tok)));
+    if (allIn(words)) return 3;
+    const tight = q.replace(/ /g, '');
+    if (tight.length > 3 && t.replace(/ /g, '').includes(tight)) return 2;   // "spiderman" ↔ "Spider-Man"
+    return also && allIn([...words, ...fold(also).split(' ')]) ? 1 : 0;
+  }
+
+  /* Acá vive sólo la interfaz. Cada app pasa lo que ya tiene (`local`, sale al instante), dónde
+   * buscar el resto (`remote`, por red) y qué hacer con lo elegido (`onPick`).
+   * Cada resultado es { key, title, meta, thumb, score, load }: `load` devuelve el ítem y puede
+   * tardar (baja la ficha). Si mientras tanto seguís escribiendo o cerrás, no se abre nada. */
+  function openFinder(opts) {
+    if (document.getElementById('finder')) return;
+    const opener = document.activeElement;
+    const el = document.createElement('div');
+    el.id = 'finder';
+    el.className = 'addfilm finder';
+    el.innerHTML =
+      `<div class="addfilm__scrim" data-fclose></div>` +
+      `<div class="addfilm__panel" role="dialog" aria-modal="true" aria-labelledby="finder-title">` +
+      `<div class="addfilm__head"><h3 id="finder-title">Buscador</h3><button type="button" class="icon-btn" data-fclose aria-label="Cerrar">${icon('close')}</button></div>` +
+      `<label class="search search--lg">${icon('search')}<input id="finder-input" type="search" enterkeyhint="search" placeholder="${esc(opts.placeholder)}" aria-label="${esc(opts.placeholder)}" ` +
+      `autocomplete="off" autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="finder-results"></label>` +
+      `<div class="addfilm__results" id="finder-results" role="listbox" aria-label="Resultados"></div></div>`;
+    document.body.appendChild(el);
+    document.body.style.overflow = 'hidden';
+    const input = el.querySelector('#finder-input'), results = el.querySelector('#finder-results');
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+
+    let local = [], remote = [], status = 'idle', active = 0, timer = null;
+    let searchSeq = 0, openSeq = 0;
+    // Mientras llega la búsqueda nueva, los resultados viejos quedan apagados: no se pueden elegir.
+    const pickable = () => (status === 'loading' ? local : [...local, ...remote]);
+
+    const rowHTML = (r, i, stale) =>
+      `<button type="button" class="af-res finder__row" role="option" tabindex="-1" aria-selected="false" ` +
+      (stale ? 'disabled' : `id="finder-opt-${i}" data-i="${i}"`) + `>` +
+      `<span class="af-res__poster" style="background:${esc(r.thumb)}"></span>` +
+      `<span class="af-res__body"><span class="af-res__title">${esc(r.title)}</span><span class="af-res__meta">${esc(r.meta)}</span></span>` +
+      `<span class="finder__end">${typeof r.score === 'number' ? `<span class="finder__score">${icon('star')}${r.score.toFixed(1)}</span>` : icon('rate_review')}</span></button>`;
+
+    function setActive(i, reveal) {
+      const list = pickable();
+      active = list.length ? (i + list.length) % list.length : 0;
+      results.querySelectorAll('[data-i]').forEach((b) => b.setAttribute('aria-selected', String(+b.dataset.i === active)));
+      const on = results.querySelector(`#finder-opt-${active}`);
+      if (on) input.setAttribute('aria-activedescendant', on.id); else input.removeAttribute('aria-activedescendant');
+      if (on && reveal) on.scrollIntoView({ block: 'nearest' });
+    }
+
+    function paint() {
+      const q = input.value.trim();
+      const loading = status === 'loading';
+      const label = (text) => `<p class="finder__label">${esc(text)}</p>`;
+      const hint = (text) => `<p class="addfilm__hint" role="status">${esc(text)}</p>`;
+      let html = '';
+      if (local.length) html += label(opts.localLabel) + local.map((r, i) => rowHTML(r, i, false)).join('');
+      if (loading || remote.length) html += label(loading ? 'Buscando…' : local.length ? 'Más resultados' : 'Resultados');
+      html += remote.map((r, i) => rowHTML(r, local.length + i, loading)).join('');
+      if (!q) html += hint(opts.hint);
+      else if (status === 'idle' && !local.length) html += hint('Escribí al menos 2 letras…');
+      else if (status === 'error') html += hint('No pude buscar. Revisá la conexión y probá de nuevo.');
+      else if (status === 'done' && !local.length && !remote.length) html += hint(`No encontré nada con “${q}”. Probá escribirlo distinto.`);
+      results.innerHTML = html;
+      input.setAttribute('aria-expanded', String(pickable().length > 0));
+      setActive(active, false);
+    }
+
+    function run() {
+      clearTimeout(timer);
+      const mine = ++searchSeq;
+      openSeq++;                                  // escribir cancela la ficha que se estaba abriendo
+      const q = input.value.trim();
+      local = q ? opts.local(q) : [];
+      active = 0;
+      if (q.length < 2) { remote = []; status = 'idle'; results.scrollTop = 0; paint(); return; }
+      status = 'loading';
+      results.scrollTop = 0;
+      paint();
+      timer = setTimeout(async () => {
+        let found = null;
+        try { found = await opts.remote(q); } catch {}
+        if (mine !== searchSeq) return;           // ya se escribió otra cosa: esta respuesta llegó tarde
+        const seen = new Set(local.map((r) => r.key));
+        remote = (found || []).filter((r) => !seen.has(r.key) && seen.add(r.key));
+        status = found ? 'done' : 'error';
+        paint();
+      }, 250);
+    }
+
+    async function pick(i) {
+      const row = pickable()[i];
+      if (!row) return;
+      const mine = ++openSeq;
+      const end = results.querySelector(`[data-i="${i}"] .finder__end`);
+      const before = end ? end.innerHTML : '';
+      try {
+        const pending = row.load();
+        if (end && pending && typeof pending.then === 'function') end.innerHTML = icon('hourglass_top');
+        const item = await pending;
+        if (mine !== openSeq) { if (end) end.innerHTML = before; return; }
+        close();
+        opts.onPick(item);
+      } catch {
+        if (end) end.innerHTML = before;
+        if (mine === openSeq) toast('No pude abrir la ficha. Probá de nuevo.', 'bad');
+      }
+    }
+
+    function close() {
+      clearTimeout(timer);
+      searchSeq++; openSeq++;
+      document.removeEventListener('keydown', onEsc);
+      el.remove();
+      document.body.style.overflow = '';
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    }
+    function onEsc(e) { if (e.key === 'Escape') { e.preventDefault(); close(); } }
+
+    input.addEventListener('input', run);
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;                  // Enter confirma el teclado japonés, no elige
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1, true); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1, true); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (touch) input.blur(); else pick(active); }   // en el celu, "Buscar" baja el teclado
+    });
+    results.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
+    results.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const b = e.target.closest('[data-i]');
+      if (b && +b.dataset.i !== active) setActive(+b.dataset.i, false);
+    });
+    results.addEventListener('touchmove', () => input.blur(), { passive: true });   // al recorrer la lista, el teclado deja de taparla
+    el.querySelectorAll('[data-fclose]').forEach((b) => b.addEventListener('click', close));
+    document.addEventListener('keydown', onEsc);
+    paint();
+    input.focus();                                // dentro del toque, sin demora: si no, el iPhone no abre el teclado
+  }
+
   return {
     icon, esc, toast,
+    openFinder, matchScore, fold,
     motion,
     wireScoreEntry, halfStep, roundScore,
     rampAt, autoColor, tierRows, normalizeRows, newRowId, openRowEditor,

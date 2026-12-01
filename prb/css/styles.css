@@ -1055,6 +1055,47 @@ html[data-app-motion="shared"]::view-transition-new(*) {
 .af-res__meta { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--ink-faint); margin-top: 0.15rem; }
 .af-res__add { color: var(--accent); font-size: 24px; }
 
+/* ---------- buscador: la lupa del header ---------- */
+.hdr-search:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 30%, transparent); }
+.nav .nav__search { display: none; }
+@media (max-width: 900px) {
+  .hdr-search { display: none; }
+  .nav .nav__search { display: inline-flex; margin: 0.35rem 0 0.35rem 0.6rem; padding: 0.75rem 0.9rem; color: var(--ink-dim); font-size: 1rem; }
+  .nav .nav__search:hover, .nav .nav__search:hover .material-symbols-rounded { color: var(--ink); }
+  .nav .nav__search:hover { border-color: var(--accent); box-shadow: none; }
+}
+/* Tablet acostada o ventana angosta: el header va justo. Se aprieta para que entren enteros
+   el logo, la lupa y tu foto (antes el logo se achicaba hasta desaparecer). */
+.logo { flex: none; }
+@media (min-width: 901px) and (max-width: 1120px) {
+  .header { gap: 1rem; }
+  .header__right { gap: 0.2rem; }
+  .nav { gap: 0.1rem; }
+  .nav a { padding-inline: 0.6rem; }
+  .nav a.is-active::after { left: 0.6rem; right: 0.6rem; }
+  .user-chip { padding: 0.28rem; }
+  .user-chip__name { display: none; }
+}
+.finder { color-scheme: dark; } /* barra de desplazamiento y cruz del campo, en oscuro */
+.finder .addfilm__results { scrollbar-width: thin; scrollbar-color: var(--ink-faint) transparent; }
+.finder .search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+.finder .search input { min-width: 0; font-size: 1rem; } /* con menos de 16px el iPhone hace zoom al tocar el campo */
+.finder__label { padding: 0.35rem 0.2rem 0; color: var(--ink-dim); font: 700 0.75rem 'JetBrains Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.finder__row { flex: none; grid-template-columns: 44px 1fr auto; }
+.finder__row[aria-selected="true"] { border-color: var(--accent); }
+.finder__row .af-res__body { min-width: 0; }
+.finder__row .af-res__title, .finder__row .af-res__meta { display: block; overflow-wrap: anywhere; }
+.finder__row .af-res__meta { color: var(--ink-dim); font-size: 0.78rem; }
+.finder__end { display: inline-flex; align-items: center; padding-right: 0.3rem; color: var(--ink-dim); }
+.finder__end > .material-symbols-rounded { font-size: 22px; }
+.finder__row[aria-selected="true"] .finder__end > .material-symbols-rounded { color: var(--accent); }
+.finder__score { display: inline-flex; align-items: center; gap: 0.2rem; color: var(--lime); font: 700 0.85rem 'JetBrains Mono', monospace; }
+.finder__score .material-symbols-rounded { font-size: 18px; font-variation-settings: 'FILL' 1; }
+/* Tocando no hay "fila elegida": el borde de color queda sólo para mouse y teclado. */
+@media (hover: none) {
+  .finder__row[aria-selected="true"], .finder__row:hover:not(:disabled) { border-color: var(--hairline); }
+}
+
 .sheet__trailer { margin-bottom: 1.2rem; }
 
 /* mobile pick-sheet (tap-to-place tier) */

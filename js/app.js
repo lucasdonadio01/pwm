@@ -27,6 +27,10 @@
     const ex = store.getSetting('extra_films') || []; ex.push(f); store.setSetting('extra_films', ex);
     return true;
   }
+  /* Lo que se abre desde el buscador o "Descubrir" todavía no vive en la app. Apenas alguien deja
+   * algo (puntaje, reseña, me gusta, fecha, GIF o fotos) hay que guardar también la ficha: si no,
+   * la reseña queda colgada de un id que nadie conoce y no aparece en ningún lado. */
+  function keepFilm(f) { if (!movies.some((x) => x.id === f.id)) addExtraFilm({ ...f }); }
   // New pipeline builds keep every owner in `owners`; old data only has owner/both.
   function ownersOf(f) {
     if (Array.isArray(f.owners)) return f.owners.filter((id) => users[id]);
@@ -445,8 +449,11 @@
     header.innerHTML =
       `<button class="hamburger" id="hamburger" aria-label="Abrir menú">${icon('menu')}</button>` +
       `<a class="logo" href="#home" aria-label="PWM — Project Watch Movies, inicio"><img src="assets/logo-pwm.svg?v=46" alt="PWM" width="540" height="178" /></a>` +
-      `<nav class="nav" id="nav">${NAV.map((n) => `<a href="#${n.id}" data-route="${n.id}" class="${n.id === route ? 'is-active' : ''}">${n.label}</a>`).join('')}<a class="nav__x" href="prb/index.html">${icon('menu_book')} Libritos</a></nav>` +
+      `<nav class="nav" id="nav">${NAV.map((n) => `<a href="#${n.id}" data-route="${n.id}" class="${n.id === route ? 'is-active' : ''}">${n.label}</a>`).join('')}` +
+      `<button type="button" class="nav__x nav__search" id="nav-search">${icon('search')} Buscador</button>` +   // en el celu la lupa vive en el menú
+      `<a class="nav__x" href="prb/index.html">${icon('menu_book')} Libritos</a></nav>` +
       `<div class="header__right">` +
+      `<button class="icon-btn hdr-search" id="hdr-search" title="Buscador" aria-label="Buscador">${icon('search')}</button>` +
       `<button class="icon-btn hdr-bolt" id="hdr-bolt" title="Modo relámpago" aria-label="Modo relámpago">${icon('bolt')}</button>` +
       `<button class="icon-btn hdr-cal" id="hdr-cal" title="Calendario" aria-label="Calendario${pend ? ` · ${pend} invitación(es) nueva(s)` : ''}">${icon('calendar_month')}` +
       (pend ? `<span class="hdr-badge">+${pend}</span>` : '') + `</button>` +
@@ -463,6 +470,8 @@
     );
     $('.logo', header).addEventListener('click', (e) => { e.preventDefault(); setRoute('home'); $('#nav', header).classList.remove('nav--open'); });
     $('#hamburger', header).addEventListener('click', () => $('#nav', header).classList.toggle('nav--open'));
+    $('#hdr-search', header).addEventListener('click', openFilmFinder);
+    $('#nav-search', header).addEventListener('click', () => { $('#nav', header).classList.remove('nav--open'); openFilmFinder(); });
     $('#hdr-bolt', header).addEventListener('click', openSwiper);
     $('#hdr-cal', header).addEventListener('click', () => {
       setRoute('calendario');
@@ -2430,10 +2439,11 @@
   }
   function wireWatchMeta(scope, f, u) {
     const d = scope.querySelector('[data-wm="date"]');
-    if (d) d.addEventListener('change', () => { if (guestBlock()) { d.value = ''; return; } store.setWatchMeta(f.id, u.id, { date: d.value || null }); });
+    if (d) d.addEventListener('change', () => { if (guestBlock()) { d.value = ''; return; } if (d.value) keepFilm(f); store.setWatchMeta(f.id, u.id, { date: d.value || null }); });
     scope.querySelectorAll('[data-where]').forEach((b) => b.addEventListener('click', () => {
       if (guestBlock()) return;
       const cur = store.getWatchMeta(f.id, u.id).where; const val = cur === b.dataset.where ? null : b.dataset.where;
+      if (val) keepFilm(f);
       store.setWatchMeta(f.id, u.id, { where: val });
       scope.querySelectorAll('[data-where]').forEach((x) => x.classList.toggle('is-on', x.dataset.where === val));
     }));
@@ -2482,6 +2492,7 @@
     };
     const commit = () => {
       draw();
+      if (list.length) keepFilm(f);
       store.saveReviewPics(f.id, u.id, list).then((ok) => { if (!ok) K.toast('No pude guardar las fotos. Probá de nuevo.', 'bad'); });
     };
     if (store.reviewPicsCached(f.id, u.id) == null) store.loadReviewPics(f.id, u.id).then((l) => { if (l && !list.length) { list = l; draw(); } });
@@ -2672,14 +2683,14 @@
 
     sheet.innerHTML =
       `<div class="sheet__scrim" data-close></div>` +
-      `<div class="sheet__panel" role="dialog" aria-modal="true" aria-label="${f.title}">` +
+      `<div class="sheet__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(f.title)}">` +
       `<div class="sheet__hero"><div class="hero__bg" style="background:${art(f)}"></div>` +
       `<button class="sheet__close" data-close aria-label="Cerrar">${icon('close')}</button></div>` +
       `<div class="sheet__content">` +
       `<div class="sheet__meta"><span class="eyebrow" style="color:var(--lime)">${kindLabel(f.kind)}</span>` +
-      [f.year, fmtRuntime(f.runtime), f.director].filter(Boolean).map((x) => `<span class="dot-sep">·</span><span class="eyebrow">${x}</span>`).join('') +
+      [f.year, fmtRuntime(f.runtime), f.director].filter(Boolean).map((x) => `<span class="dot-sep">·</span><span class="eyebrow">${escapeHtml(x)}</span>`).join('') +
       `</div>` +
-      `<h2 class="sheet__title">${f.title}</h2>` +
+      `<h2 class="sheet__title">${escapeHtml(f.title)}</h2>` +
       `<div class="sheet__scores">${scoreBadges(f)}</div>` +
       ((!reviewMode || f.trailer) ? `<div class="sheet__cta">` +
       (f.trailer ? `<button class="btn btn--ghost sheet__trailer" id="sheet-trailer">${icon('play_circle')} Ver trailer</button>` : '') +
@@ -2713,6 +2724,7 @@
       $('#save-review', sheet).addEventListener('click', () => {
         if (guestBlock()) return;
         const nextReview = $('#review', sheet).value.trim();
+        if (nextReview) keepFilm(f);
         store.setReview(f.id, u.id, nextReview);
         publishReviewActivity(f, me.review, nextReview);
         if (editingReview) {
@@ -2722,13 +2734,20 @@
         const flag = $('#saved-flag', sheet); flag.classList.add('show');
         setTimeout(() => flag.classList.remove('show'), 1600);
       });
-      if (!editingReview) $('#review', sheet).addEventListener('blur', (e) => { if (!isGuest()) store.setReview(f.id, u.id, e.target.value.trim()); });
+      if (!editingReview) $('#review', sheet).addEventListener('blur', (e) => {
+        const text = e.target.value.trim();
+        if (isGuest() || text === verdictOf(f.id, u.id).review.trim()) return;   // tocar el campo y salir no guarda nada
+        if (text) keepFilm(f);
+        store.setReview(f.id, u.id, text);
+      });
       const reopen = () => openSheet(f, editingReview ? { mode: 'review', reviewUserId: u.id, editing: true } : {});
       const gifBtn = $('#review-gif-btn', sheet);
       if (gifBtn) gifBtn.addEventListener('click', () => {
         if (guestBlock()) return;
-        const rv = $('#review', sheet); if (rv) store.setReview(f.id, u.id, rv.value.trim()); // keep unsaved text
-        K.pickGif((url) => { store.setReviewGif(f.id, u.id, url); reopen(); });
+        const rv = $('#review', sheet), text = rv ? rv.value.trim() : '';
+        if (text) keepFilm(f);
+        if (rv && text !== verdictOf(f.id, u.id).review.trim()) store.setReview(f.id, u.id, text); // keep unsaved text
+        K.pickGif((url) => { keepFilm(f); store.setReviewGif(f.id, u.id, url); reopen(); });
       });
       const gifRm = $('#review-gif-remove', sheet);
       if (gifRm) gifRm.addEventListener('click', () => { if (guestBlock()) return; store.setReviewGif(f.id, u.id, null); reopen(); });
@@ -2748,7 +2767,7 @@
     const sp = $('#sheet-plan', sheet);
     if (sp) sp.addEventListener('click', () => {
       if (guestBlock()) return;
-      if (!movies.some((m) => m.id === f.id)) addExtraFilm({ ...f });   // agendar una peli descubierta la trae a la app
+      keepFilm(f);   // agendar una peli descubierta la trae a la app
       closeSheet();
       const cals = currentCalendars();
       const C = cals.find((c) => c.id === calBoardId && c.editable) || cals.find((c) => c.editable) || cals[0];
@@ -2817,7 +2836,7 @@
       if (guestBlock()) { value = typeof initial === 'number' ? initial : 0; setVisual(value); return; }
       setVisual(value);
       widget.setAttribute('aria-valuenow', value);
-      if (value && !movies.some((x) => x.id === f.id)) addExtraFilm({ ...f }); // persist discovered/new films when rated
+      if (value) keepFilm(f);
       store.setRating(f.id, u.id, value || null);
       const clear = $('#rate-clear', sheet); if (clear) clear.hidden = !value;
     }
@@ -2827,6 +2846,7 @@
   function toggleLike(f, btn, relabel) {
     if (guestBlock()) return;
     const u = currentUser();
+    keepFilm(f);
     store.toggleLike(f.id, u.id);
     const liked = store.get(f.id, u.id).liked;
     btn.classList.toggle('is-liked', liked);
@@ -2849,9 +2869,9 @@
       `<div class="trailer__scrim" data-tclose></div>` +
       `<button class="trailer__back" data-tclose aria-label="Volver">${icon('arrow_back')}</button>` +
       `<div class="trailer__box">` +
-      `<div class="trailer__frame"><iframe id="trailer-if" src="${src}" title="Trailer de ${f.title}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>` +
+      `<div class="trailer__frame"><iframe id="trailer-if" src="${src}" title="Trailer de ${escapeHtml(f.title)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>` +
       (!httpOrigin ? `<div class="trailer__warn">${icon('info')} Para que reproduzca acá, abrí PWM desde el servidor (http://…), no con doble clic. En el sitio publicado anda solo.</div>` : '') +
-      `<div class="trailer__bar"><span class="trailer__title">${f.title}${f.year ? ` · ${f.year}` : ''} — Trailer</span>` +
+      `<div class="trailer__bar"><span class="trailer__title">${escapeHtml(f.title)}${f.year ? ` · ${f.year}` : ''} — Trailer</span>` +
       `<div class="trailer__ctrls">` +
       `<button class="btn btn--soft" id="trailer-pause">${icon(auto ? 'pause' : 'play_arrow')} ${auto ? 'Pausa' : 'Reproducir'}</button>` +
       `<button class="btn btn--soft" id="trailer-fs">${icon('fullscreen')} Full screen</button>` +
@@ -2881,6 +2901,45 @@
     if (el) { el.innerHTML = ''; el.hidden = true; }
     document.body.style.overflow = '';
     document.removeEventListener('keydown', onTrailerKey);
+  }
+
+  /* ---------- buscador del header: pelis y series ---------- */
+  // La misma peli puede estar con id propio (watchlist), `x-…` (agregada a mano) o `t-…`
+  // (tendencias). Lo que la identifica de verdad es su número de TMDB.
+  function tmdbKey(f) {
+    const m = /^[xt]-(?:movie|series|tv)-(\d+)$/.exec(f.id || '');
+    const n = f.tmdb || (m && m[1]);
+    return n ? `${f.kind === 'series' ? 'series' : 'movie'}-${n}` : f.id;
+  }
+  // Miniatura liviana: el póster de la ficha pesa diez veces más y acá mide 44px.
+  const tinyPoster = (f) => posterArt({ ...f, backdrop: null, poster: f.poster && f.poster.replace(/\/t\/p\/\w+\//, '/t/p/w154/') });
+  function openFilmFinder() {
+    const u = currentUser();
+    // Si una peli está repetida, gana la ficha que ya usaste vos y después la que usó otra persona:
+    // así la reseña nueva cae junto a las que ya hay y no en la copia vacía.
+    const weight = (f) => (hasSeen(f.id, u.id) ? 2 : Object.keys(users).some((uid) => hasSeen(f.id, uid)) ? 1 : 0);
+    const known = new Map();
+    [...movies, ...trending].forEach((f) => {
+      const key = tmdbKey(f), w = weight(f), prev = known.get(key);
+      if (!prev || w > prev.w) known.set(key, { f, w });
+    });
+    const row = (key, f, load) => ({
+      key, title: f.title, meta: [f.year, kindLabel(f.kind)].filter(Boolean).join(' · '),
+      thumb: tinyPoster(f), score: load ? null : verdictOf(f.id, u.id).rating, load: load || (() => f),
+    });
+    K.openFinder({
+      placeholder: 'Buscar película o serie…',
+      hint: 'Escribí el nombre de una peli o serie y entrá directo a reseñarla.',
+      localLabel: 'En PWM',
+      local: (q) => [...known].map(([key, { f }]) => ({ key, f, s: K.matchScore(q, f.title, f.director) }))
+        .filter((x) => x.s).sort((a, b) => b.s - a.s || (b.f.imdb || 0) - (a.f.imdb || 0)).slice(0, 5)
+        .map(({ key, f }) => row(key, f)),
+      remote: async (q) => (await WM.api.search(q)).map((r) => {
+        const key = `${r.kind}-${r.id}`, mine = known.get(key);
+        return mine ? row(key, mine.f) : row(key, { ...r, id: `x-${key}` }, () => WM.api.addDetails(r.id, r.media));
+      }),
+      onPick: (f) => openSheet(f),
+    });
   }
 
   /* ---------- add-film live search (TMDB) ---------- */
@@ -3573,6 +3632,7 @@
           || $('#confirm').hidden === false
           || document.getElementById('invite')?.hidden === false
           || document.getElementById('calday')?.hidden === false
+          || document.getElementById('finder')
           || document.getElementById('notification-center');
         renderHeader();                                  // el +N del calendario siempre al día
         if (!busy) renderRoute();

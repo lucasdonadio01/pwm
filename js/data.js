@@ -12792,4 +12792,4 @@ WM.importStatus = {
   }
 };
 
-WM.build = {"version":"1.40","built":"2026-11-30T21:54:28.039Z"};
+WM.build = {"version":"1.41","built":"2026-11-30T23:38:23-03:00"};

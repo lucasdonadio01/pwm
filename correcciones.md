@@ -317,3 +317,22 @@ Filtro para ver la watchlist de **tal usuario** (Bian / Luke / Todas), default *
 - El fondo de toda la página es el PixelBlast de reactbits rehecho a mano: cuadrados parejos con dithering, claros vacíos y manchas densas, que reaccionan al mouse y tiran ondas al hacer click y al generar. **Contrasta con cualquier fondo**, incluso un rojo pleno, porque se mezcla hacia el blanco o el negro en vez de sumar un valor fijo.
 - **Se baja en PNG** (2000 px) con el fondo animado, el símbolo y las volantas de los costados con el nombre del pueblo, la familia, la generación, la semilla y los colores usados — igual que las referencias que pasaste.
 - Estado: **🚧 hecho, falta aprobación de Lucas.**
+
+## 45. 🚧 [Ambos · Header] Buscador con la lupa
+- **En la compu** hay una lupa al lado del trueno (en Libritos, al lado de la campana). **En el celular** está en el menú, arriba de *Libritos*, con la lupa y la palabra **Buscador** (en Libritos, arriba de *Pelis*). La lupa es siempre la de Google Icons.
+- **PWM busca sólo pelis y series. Libritos busca sólo libros**, por título, autor o ISBN.
+- Primero salen al instante los que ya están en la página ("En PWM" / "En PRB") y enseguida se suman los de TMDB u Open Library ("Más resultados"). Si ya lo puntuaste, aparece tu puntaje; si no, un iconito de reseñar.
+- **Tocás el resultado y se abre la ficha con las estrellas y la reseña**, aunque ese título nunca se haya agregado. No hace falta agregarlo antes: se guarda solo apenas dejás algo (puntaje, reseña, me gusta, fecha, GIF o fotos). Si sólo mirás, no se guarda nada.
+- No importan las tildes, los guiones ni el idioma: "spiderman" encuentra *Spider-Man* y "spirited away" encuentra *El viaje de Chihiro*. En PWM también busca por director entre lo que ya está en la página.
+- **Las pelis repetidas salen una sola vez** (hay 8 cargadas dos o tres veces, por ejemplo *Spider-Man: Brand New Day*). Se abre la ficha que ya usaste, o la que usó otra persona, para que las reseñas queden juntas.
+- En la compu se puede usar sin mouse: flechas para moverte, Enter para abrir y Escape para cerrar.
+- De paso se arregló: **una reseña sin estrellas en una peli nueva se guardaba pero no aparecía en ningún lado**, porque no se guardaba la ficha. Y si se corta internet, ahora avisa que no pudo buscar en vez de decir que no hay resultados.
+- En pantallas intermedias (tablet acostada o ventana angosta) el header se aprieta para que entren el logo, la lupa y la foto.
+- Estado: **🚧 hecho, falta aprobación de Lucas.**
+
+## 46. ⛔ [Libritos · Datos] Libritos no guarda en la nube desde el 25 de julio
+- El 25/07, al agregar Google Books, **se borró sin querer la conexión de Libritos con la nube**. El último dato que llegó es del 24/07. PWM no tiene este problema.
+- Desde ese día, **lo que cada uno guarda en Libritos queda sólo en su celular o en su compu**: los demás no lo ven, y si se borran los datos del navegador, se pierde.
+- **Las fotos de las reseñas de Libritos no se guardan en ningún lado**: dice "Fotos guardadas ✓", pero al recargar la página desaparecen. (Las de PWM sí se guardan.)
+- **No alcanza con volver a poner la conexión.** Al entrar, la página reemplaza lo guardado en el dispositivo por lo que hay en la nube (lo de julio) y se perderían esos cuatro meses. Primero hay que juntar las dos cosas.
+- Estado: **⛔ sin tocar, esperando que Lucas decida.**

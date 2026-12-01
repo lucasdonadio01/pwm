@@ -51,11 +51,12 @@ WM.api = (function () {
     if (q.length < 2) return [];
     const packs = await Promise.all(SEARCH_LANGS.map(async (language) => {
       try { return { language, d: await tmdb('/search/multi', { query: q, language, include_adult: false }) }; }
-      catch { return { language, d: { results: [] } }; }
+      catch { return { language, d: null }; }
     }));
+    if (packs.every((p) => !p.d)) throw new Error('tmdb search');   // fallaron los tres: es la conexión, no "sin resultados"
     const merged = new Map();
     packs.forEach(({ language, d }) => {
-      (d.results || [])
+      ((d && d.results) || [])
         .filter((x) => x.media_type === 'movie' || x.media_type === 'tv')
         .forEach((x) => {
           const key = `${x.media_type}-${x.id}`;
