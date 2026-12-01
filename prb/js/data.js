@@ -810,4 +810,4 @@ PRB.books = [
   }
 ];
 
-PRB.build = {"version":"1.41","built":"2026-11-30T23:38:23-03:00"};
+PRB.build = {"version":"1.42","built":"2026-11-30T23:59:38-03:00"};

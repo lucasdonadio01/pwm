@@ -57,24 +57,82 @@ PRB.store = (function () {
     const c = sb();
     return fetch(`${c.url}/rest/v1/${path}`, { ...opts, headers: { apikey: c.key, Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   }
-  async function pull() {
+  async function fetchCloud() {
     const c = sb();
-    const res = await sbFetch(`reviews?app=eq.${c.app}&select=film_id,user_id,rating,review,liked,tier,updated_at`);
-    if (!res.ok) throw new Error('sb reviews ' + res.status);
-    const rows = await res.json();
-    const next = {};
-    rows.forEach((r) => { (next[r.film_id] = next[r.film_id] || {})[r.user_id] = { rating: typeof r.rating === 'number' ? r.rating : null, review: r.review || '', liked: !!r.liked, tier: r.tier || null, updatedAt: r.updated_at }; });
-    // Las fotos de reseña son pesadas: se excluyen del pull y se piden de a una al abrir la reseña.
-    const [res2, res3] = await Promise.all([
-      sbFetch(`settings?app=eq.${c.app}&select=key,value&key=not.like.${PIX_PREFIX}*`),
+    // Las fotos de reseña y las portadas propias son pesadas: quedan afuera y se piden aparte.
+    const [res, res2, res3] = await Promise.all([
+      sbFetch(`reviews?app=eq.${c.app}&select=film_id,user_id,rating,review,liked,tier,updated_at`),
+      sbFetch(`settings?app=eq.${c.app}&select=key,value&key=not.like.${PIX_PREFIX}*&key=not.like.${COVER_PREFIX}*`),
       sbFetch(`settings?app=eq.${c.app}&select=key&key=like.${PIX_PREFIX}*`),
     ]);
+    // Si falla cualquiera de las dos hay que cortar acá: seguir como si estuviera vacío borraría
+    // lo local, y el próximo guardado pisaría la nube con casi nada.
+    if (!res.ok || !res2.ok) throw new Error(`sb reviews ${res.status} · settings ${res2.status}`);
+    const next = {};
+    (await res.json()).forEach((r) => { (next[r.film_id] = next[r.film_id] || {})[r.user_id] = { rating: typeof r.rating === 'number' ? r.rating : null, review: r.review || '', liked: !!r.liked, tier: r.tier || null, updatedAt: r.updated_at }; });
     const nextSettings = {};
-    if (res2.ok) { (await res2.json()).forEach((r) => (nextSettings[r.key] = r.value)); }
-    if (res3.ok) { pixIndex = new Set((await res3.json()).map((r) => r.key)); pixReady = true; pixCache.clear(); }
-    state = next; settings = nextSettings;
+    (await res2.json()).forEach((r) => (nextSettings[r.key] = r.value));
+    return { state: next, settings: nextSettings, pics: res3.ok ? new Set((await res3.json()).map((r) => r.key)) : null };
+  }
+  async function pull() {
+    let cloud = await fetchCloud();
+    if (joinPending()) cloud = await joinDevice(cloud);   // si no se pudo unir, corta acá y lo local queda intacto
+    state = cloud.state; settings = cloud.settings;
+    if (cloud.pics) { pixIndex = cloud.pics; pixReady = true; pixCache.clear(); }
     await pullShared();
     saveLocal();
+    loadOwnCovers();
+  }
+
+  /* ---- unión única con la nube (ver join.js) ----
+   * Leer de la nube REEMPLAZA lo local, y cada dispositivo tiene meses de cosas que nunca subieron.
+   * La primera vez se sube lo que falta, se vuelve a leer para confirmar que llegó y recién ahí se
+   * marca como unido. Mientras no esté unido, nada sale por el camino normal (`canPush`): un
+   * dispositivo con datos a medias pisaría los de los demás. Lo que escribas en ese rato entra en la unión. */
+  const JOINED_KEY = 'prb.unido.v1';
+  const BACKUP_KEY = 'prb.antes-de-unir.v1';   // copia de lo que había en este dispositivo, por las dudas
+  let joinedHere = false, joinedCount = 0;
+  function joinPending() {
+    if (joinedHere) return false;
+    try { return !localStorage.getItem(JOINED_KEY); } catch { return false; }
+  }
+  const canPush = () => !!sb() && !joinPending();
+  async function upsert(table, rows) {
+    if (!rows.length) return;
+    const r = await sbFetch(table, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(rows) });
+    if (!r.ok) throw new Error(`sb ${table} ${r.status}`);
+  }
+  async function joinDevice(cloud) {
+    const app = sb().app;
+    try {
+      if (!localStorage.getItem(BACKUP_KEY) && (Object.keys(state).length || Object.keys(settings).length)) {
+        localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), state, settings }));
+      }
+    } catch {}
+    for (let round = 0; round < 4; round++) {
+      const r = await sbFetch(`settings?app=eq.${SHARED_APP}&key=eq.accounts&select=value`);
+      const accounts = r.ok ? ((await r.json())[0] || {}).value : null;
+      // Siempre hay reseñas y cuentas: si algo vuelve vacío, es una falla y no hay que unir contra eso.
+      if (!accounts || !Object.keys(accounts).length || !Object.keys(cloud.state).length) throw new Error('la nube respondió vacía');
+      let me = null; try { me = localStorage.getItem(PRB.config.activeUserKey); } catch {}
+      const out = PRB.join.missing({ state, settings, accounts: shared.accounts }, { ...cloud, accounts }, me);
+      if (!out.total) {
+        joinedHere = true;
+        try { localStorage.setItem(JOINED_KEY, new Date().toISOString()); } catch {}
+        return cloud;
+      }
+      const now = new Date().toISOString();
+      // Cada reseña conserva su fecha, para que "Últimas reseñas" no se desordene.
+      await upsert('reviews', out.rows.map((e) => ({ app, film_id: e.book, user_id: e.uid, rating: e.rating, review: e.review || '', liked: !!e.liked, tier: e.tier || null, updated_at: e.updatedAt || now })));
+      const blobs = Object.entries(out.settings).map(([key, value]) => ({ app, key, value, updated_at: now }));
+      if (out.accounts) blobs.push({ app: SHARED_APP, key: 'accounts', value: out.accounts, updated_at: now });
+      await upsert('settings', blobs);
+      joinedCount = Math.max(joinedCount, out.total);
+      // Si otro dispositivo se está uniendo en este mismo momento, que termine antes de controlar.
+      await new Promise((ok) => setTimeout(ok, 1500));
+      cloud = await fetchCloud();
+    }
+    throw new Error('todavía no se pudo confirmar la unión; se reintenta solo');
   }
   async function pullShared() {
     if (!sb()) return;
@@ -91,22 +149,48 @@ PRB.store = (function () {
    * Quedan afuera del pull general (pesan) y NO se guardan en localStorage (reventarían la cuota):
    * al abrir una reseña se piden a Supabase y se cachean en memoria mientras dure la pestaña. */
   const PIX_PREFIX = 'reviewpix:';
+  /* ---- portadas ----
+   * Qué portada tiene cada libro vive en el blob `covers`: { bookId: { src, by, at } }. `src` es un
+   * link o 'own' (foto subida). Las fotos van cada una en su fila `coverimg:<bookId>`, se bajan una
+   * vez por visita y tampoco van a localStorage. */
+  const COVER_PREFIX = 'coverimg:';
+  const ownCovers = new Map();   // bookId → { at, url }
+  function toObjectURL(dataUrl) {
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(String(dataUrl || ''));
+    if (!m) return null;
+    try { return URL.createObjectURL(new Blob([Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0))], { type: m[1] })); } catch { return null; }
+  }
+  async function loadOwnCovers() {
+    const all = settings.covers || {};
+    const need = Object.keys(all).filter((id) => all[id] && all[id].src === 'own' && (ownCovers.get(id) || {}).at !== all[id].at);
+    if (!need.length || !sb()) return;
+    try {
+      const keys = need.map((id) => `"${COVER_PREFIX}${id}"`).join(',');
+      const r = await sbFetch(`settings?app=eq.${sb().app}&key=in.(${encodeURIComponent(keys)})&select=key,value`);
+      if (!r.ok) return;
+      (await r.json()).forEach((row) => {
+        const id = row.key.slice(COVER_PREFIX.length), url = toObjectURL(row.value);
+        if (url && all[id]) ownCovers.set(id, { at: all[id].at, url });
+      });
+      notify(); notifyRemote();
+    } catch {}
+  }
   const pixCache = new Map();
   let pixIndex = new Set();
   let pixReady = false;
   const pixKey = (bookId, userId) => `${PIX_PREFIX}${bookId}:${userId}`;
 
   function pushEntry(filmId, userId) {
-    if (!sb()) return;
+    if (!canPush()) return;
     const e = entry(filmId, userId);
     sbFetch('reviews', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ app: sb().app, film_id: filmId, user_id: userId, rating: e.rating, review: e.review || '', liked: !!e.liked, tier: e.tier || null, updated_at: new Date().toISOString() }) }).catch(() => {});
   }
   function pushSetting(key) {
-    if (!sb()) return;
+    if (!canPush()) return;
     sbFetch('settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ app: sb().app, key, value: settings[key] === undefined ? null : settings[key], updated_at: new Date().toISOString() }) }).catch(() => {});
   }
   function pushShared(key) {
-    if (!sb()) return;
+    if (!canPush()) return;
     sbFetch('settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ app: SHARED_APP, key, value: shared[key] === undefined ? null : shared[key], updated_at: new Date().toISOString() }) }).catch(() => {});
   }
 
@@ -184,9 +268,17 @@ PRB.store = (function () {
   return {
     async init() {
       loadLocal();
-      if (sb()) { try { await Promise.race([pull(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); } catch (e) { console.warn('[PRB] Supabase offline, using local cache:', e.message); } }
+      if (sb()) {
+        let late = false;
+        const first = pull();
+        first.then(() => { if (late) { notify(); notifyRemote(); } }, () => {});   // llegó tarde: que se vea igual
+        try { await Promise.race([first, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); }
+        catch (e) { late = true; console.warn('[PRB] Supabase offline, using local cache:', e.message); }
+      }
       notify();
     },
+    /** Cuántas cosas de este dispositivo se subieron en la unión (una sola vez; después da 0). */
+    takeJoined() { if (joinPending()) return 0; const n = joinedCount; joinedCount = 0; return n; },
     async refresh() { if (sb()) { try { await pull(); notify(); notifyRemote(); } catch {} } },
     startLive,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -273,7 +365,7 @@ PRB.store = (function () {
       pixCache.set(key, clean);
       if (clean.length) pixIndex.add(key); else pixIndex.delete(key);
       notify();
-      if (!sb()) return true;
+      if (!sb()) return false;   // sin nube las fotos no quedan en ningún lado: que se note
       try {
         const r = await sbFetch('settings', {
           method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
@@ -281,6 +373,29 @@ PRB.store = (function () {
         });
         return r.ok;
       } catch { return false; }
+    },
+
+    /** Portada elegida: undefined = no se cambió · null = foto propia que todavía está bajando · string = dirección. */
+    getCover(bookId) {
+      const c = (settings.covers || {})[bookId];
+      if (!c || !c.src) return undefined;
+      if (c.src === 'own') return (ownCovers.get(bookId) || {}).url || null;
+      return /^https:\/\/[^\s"'()<>\\]+$/.test(c.src) ? c.src : undefined;   // va adentro de un style: nada de comillas ni paréntesis
+    },
+    /** `image`: link https, foto propia (data URL) o null para volver a la original. Devuelve si se guardó. */
+    async setCover(bookId, image, userId) {
+      const own = /^data:/.test(image || '');
+      const at = new Date().toISOString();
+      if (own) {
+        const url = toObjectURL(image);
+        if (!url || !sb()) return false;
+        try { await upsert('settings', [{ app: sb().app, key: COVER_PREFIX + bookId, value: image, updated_at: at }]); } catch { return false; }
+        ownCovers.set(bookId, { at, url });
+      }
+      const all = settings.covers || (settings.covers = {});
+      if (image) all[bookId] = { src: own ? 'own' : image, by: userId, at }; else delete all[bookId];
+      settings.covers = all; saveLocal(); notify(); pushSetting('covers');
+      return true;
     },
 
     getReviewLikes(bookId, reviewUserId) {

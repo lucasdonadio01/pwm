@@ -330,9 +330,20 @@ Filtro para ver la watchlist de **tal usuario** (Bian / Luke / Todas), default *
 - En pantallas intermedias (tablet acostada o ventana angosta) el header se aprieta para que entren el logo, la lupa y la foto.
 - Estado: **🚧 hecho, falta aprobación de Lucas.**
 
-## 46. ⛔ [Libritos · Datos] Libritos no guarda en la nube desde el 25 de julio
-- El 25/07, al agregar Google Books, **se borró sin querer la conexión de Libritos con la nube**. El último dato que llegó es del 24/07. PWM no tiene este problema.
-- Desde ese día, **lo que cada uno guarda en Libritos queda sólo en su celular o en su compu**: los demás no lo ven, y si se borran los datos del navegador, se pierde.
-- **Las fotos de las reseñas de Libritos no se guardan en ningún lado**: dice "Fotos guardadas ✓", pero al recargar la página desaparecen. (Las de PWM sí se guardan.)
-- **No alcanza con volver a poner la conexión.** Al entrar, la página reemplaza lo guardado en el dispositivo por lo que hay en la nube (lo de julio) y se perderían esos cuatro meses. Primero hay que juntar las dos cosas.
-- Estado: **⛔ sin tocar, esperando que Lucas decida.**
+## 46. 🚧 [Libritos · Datos] Ver las reseñas y los leídos de los demás
+- **Qué pasaba:** el 25/07, al agregar Google Books, se borró sin querer la conexión de Libritos con la nube. Desde ese día cada celular y cada compu guardó lo suyo por separado, y nadie veía lo de los demás.
+- **Qué se hizo:** Libritos está **conectado otra vez**. La primera vez que cada persona entra desde cada dispositivo, lo que tenía guardado ahí **se suma a la nube solo**, y aparece un aviso: *"Listo: lo que tenías guardado acá ya lo ven todos"*.
+- **No se borra nada:** antes de sumar, cada dispositivo guarda una copia de lo que tenía. Si alguien usó dos dispositivos con el mismo libro, queda el cambio más nuevo y lo vacío nunca pisa a lo lleno. Cada reseña conserva su fecha.
+- **Hace falta que cada uno entre una vez** a Libritos desde el dispositivo donde lo usaba, sin borrar antes los datos del navegador. Hasta entonces, lo de esa persona no se ve.
+- **Las fotos** subidas a reseñas de Libritos entre agosto y noviembre no se pueden recuperar, porque nunca se guardaron. Las nuevas sí quedan; y si alguna vez no se pueden guardar, ahora avisa.
+- **También estaba rota la ficha del libro:** faltaba una comilla, "Tu puntaje" salía sin recuadro y **"Lo que dijeron los demás" quedaba afuera de la ficha**. Arreglado. Además, al abrir la reseña de alguien ahora se ve también lo que dijeron los demás, igual que en PWM.
+- En las dos páginas: si la nube responde a medias, ya no se toma como si estuviera vacía (eso podía pisar datos).
+- Estado: **🚧 hecho, falta aprobación de Lucas.**
+
+## 47. 🚧 [Libritos] Cambiar la portada de un libro
+- Pedido de Vicky. Lo que leyó ("elegí lista o portadas") hablaba de cómo ver la lista y se entendía mal. Ahora dice **"Filtrá por lector y cambiá entre lista y grilla"**.
+- **En la ficha de cada libro ahora se ve la portada**, con un lápiz y el botón **Cambiar portada**.
+- Se puede **elegir otra edición** (aparecen las de Google Books, primero en castellano, y las de Open Library; se puede escribir otro título o la editorial) o **subir una foto**, que se recorta en vertical.
+- **La portada es una sola por libro y la ven todos**, en todas las pantallas y en las imágenes de los tiers. Con **Volver a la original** se deshace.
+- Cambiar la portada no borra una reseña a medio escribir. Las fotos quedan livianas (menos de 95 KB) y no ocupan lugar en el celular.
+- Estado: **🚧 hecho, falta aprobación de Lucas.**

@@ -50,9 +50,13 @@
   }
 
   function hash(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) & 0xffffffff; return Math.abs(h); }
+  // La portada que eligieron para el libro o, si nadie la cambió, la que vino con él.
+  // Da null mientras baja una foto propia: se ve el fondo de color y no la portada vieja.
+  function coverOf(b) { const c = store.getCover(b.id); return c === undefined ? b.cover : c; }
   // cold-hue placeholder for books without a cover
   function art(b) {
-    if (b.cover) return `#060c18 url(${b.cover}) center/cover`;
+    const cover = coverOf(b);
+    if (cover) return `#060c18 url(${cover}) center/cover`;
     const h1 = 190 + (hash(b.id) % 60);          // blues/cyans
     const h2 = 210 + (hash(b.title) % 50);
     return `radial-gradient(120% 130% at 20% 12%, hsl(${h1} 80% 30% / .95), transparent 55%),` +
@@ -640,7 +644,7 @@
     const s = document.createElement('section'); s.className = 'section';
     s.innerHTML =
       `<div class="section__head section__head--search"><div><h3 class="section__title"><span class="accentbar">/</span> ${title}</h3>` +
-      `<p class="section__sub">Filtrá por lector y elegí lista o portadas</p></div>` +
+      `<p class="section__sub">Filtrá por lector y cambiá entre lista y grilla</p></div>` +
       `<div class="section__tools"><div class="viewtoggle" id="read-view" role="group" aria-label="Cómo verlo">` +
       `<button class="vtbtn${readView === 'list' ? ' is-on' : ''}" data-rview="list" title="Lista">${icon('view_list')}</button>` +
       `<button class="vtbtn${readView === 'grid' ? ' is-on' : ''}" data-rview="grid" title="Grilla">${icon('grid_view')}</button></div>` +
@@ -1125,7 +1129,7 @@
     K.openShareBoard($('#confirm'), () => {
       const byRow = {};
       rows.forEach((r) => (byRow[r.id] = []));
-      boardEligible(B).forEach((b) => { const t = boardGet(B, b.id); if (t && byRow[t]) byRow[t].push({ title: b.title, img: b.cover || null }); });
+      boardEligible(B).forEach((b) => { const t = boardGet(B, b.id); if (t && byRow[t]) byRow[t].push({ title: b.title, img: coverOf(b) || null }); });
       return {
         brand: 'PRB', title, subtitle,
         bg: '#060c18', ink: '#eff8ff', accent: '#22D3EE',
@@ -1588,6 +1592,83 @@
     draw();
   }
 
+  /* ---------- cambiar la portada ---------- */
+  function openCoverPicker(b, onDone) {
+    if (guestBlock('cambiar la portada') || document.getElementById('coverpick')) return;
+    const u = currentUser();
+    const el = document.createElement('div');
+    el.id = 'coverpick'; el.className = 'addfilm coverpick';
+    el.innerHTML =
+      `<div class="addfilm__scrim" data-cpclose></div>` +
+      `<div class="addfilm__panel" role="dialog" aria-modal="true" aria-labelledby="coverpick-title">` +
+      `<div class="addfilm__head"><h3 id="coverpick-title">Cambiar portada</h3><button type="button" class="icon-btn" data-cpclose aria-label="Cerrar">${icon('close')}</button></div>` +
+      `<p class="coverpick__note">Elegí otra edición o subí la foto de tu libro. La ven todos.</p>` +
+      `<div class="coverpick__acts"><button type="button" class="btn btn--accent" id="cp-upload">${icon('add_photo_alternate')} Subir una foto</button>` +
+      (store.getCover(b.id) !== undefined ? `<button type="button" class="btn btn--soft" id="cp-reset">${icon('restart_alt')} Volver a la original</button>` : '') + `</div>` +
+      `<label class="search search--lg">${icon('search')}<input id="cp-input" type="search" enterkeyhint="search" autocomplete="off" aria-label="Buscar otra edición" placeholder="Título, autor o editorial…" value="${escapeHtml([b.title, b.author].filter(Boolean).join(' '))}"></label>` +
+      `<div class="addfilm__results coverpick__grid" id="cp-grid"></div></div>`;
+    document.body.appendChild(el);
+    const input = el.querySelector('#cp-input'), grid = el.querySelector('#cp-grid');
+    let timer = null, seq = 0, saving = false;
+
+    function close() {
+      clearTimeout(timer); seq++;
+      document.removeEventListener('keydown', onKey, true);
+      el.remove();
+    }
+    // Antes que la ficha de abajo, que también escucha Escape: si no, se cerrarían las dos.
+    function onKey(e) {
+      if (e.key !== 'Escape' || document.getElementById('cropper')?.hidden === false) return;
+      e.stopImmediatePropagation(); e.preventDefault(); close();
+    }
+    async function save(image, msg) {
+      if (saving) return;
+      saving = true; el.classList.add('is-saving');
+      if (image) keepBook(b);
+      const ok = await store.setCover(b.id, image, u.id);
+      saving = false; el.classList.remove('is-saving');
+      if (!ok) return K.toast('No pude guardar la portada. Revisá la conexión y probá de nuevo.', 'bad');
+      close(); onDone(); K.toast(msg);
+    }
+    const hint = (text) => { grid.innerHTML = `<p class="addfilm__hint" role="status">${escapeHtml(text)}</p>`; };
+    async function search() {
+      const mine = ++seq, q = input.value.trim();
+      if (q.length < 2) return hint('Escribí al menos 2 letras…');
+      hint('Buscando portadas…');
+      let list = null;
+      try { list = await PRB.api.covers(q); } catch {}
+      if (mine !== seq) return;
+      if (!list) return hint('No pude buscar. Revisá la conexión y probá de nuevo, o subí una foto.');
+      if (!list.length) return hint('No encontré portadas. Probá con otro título o subí una foto.');
+      const now = coverOf(b);
+      grid.innerHTML = '';
+      list.forEach((c, i) => {
+        const item = document.createElement('button');
+        item.type = 'button'; item.className = 'coverpick__item' + (c.full === now ? ' is-on' : '');
+        item.setAttribute('aria-label', `Usar la portada ${i + 1}`);
+        const img = new Image();
+        img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+        // Algunas ediciones figuran con tapa pero no la tienen: esas no se muestran.
+        const drop = () => { item.remove(); if (mine === seq && !grid.children.length) hint('No encontré portadas. Probá con otro título o subí una foto.'); };
+        img.addEventListener('error', drop);
+        img.addEventListener('load', () => { if (img.naturalWidth < 40) drop(); });
+        img.src = c.thumb;
+        item.appendChild(img);
+        item.addEventListener('click', () => save(c.full, 'Portada cambiada ✓'));
+        grid.appendChild(item);
+      });
+    }
+    input.addEventListener('input', () => { clearTimeout(timer); seq++; timer = setTimeout(search, 400); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); search(); input.blur(); } });
+    grid.addEventListener('touchmove', () => input.blur(), { passive: true });
+    el.querySelector('#cp-upload').addEventListener('click', () => K.pickCover((img) => save(img, 'Portada cambiada ✓')));
+    const reset = el.querySelector('#cp-reset');
+    if (reset) reset.addEventListener('click', () => save(null, 'Volvió la portada original ✓'));
+    el.querySelectorAll('[data-cpclose]').forEach((x) => x.addEventListener('click', close));
+    document.addEventListener('keydown', onKey, true);
+    search();
+  }
+
   /* ============================================================= SHEET */
   const sheet = $('#sheet');
   function openSheet(b, options = {}) {
@@ -1619,7 +1700,7 @@
       `<div class="review-shots" id="review-shots" hidden></div>` +
       readingLine(b, reviewOwner.id) + reviewLikeHTML(b, reviewOwner, u) + `</div>`;
     const editor =
-      `<div class="rate-box${editingReview ? ' rate-box--editing' : ''}><div class="rate-box__head">${avatarHTML(u)}` +
+      `<div class="rate-box${editingReview ? ' rate-box--editing' : ''}"><div class="rate-box__head">${avatarHTML(u)}` +
       `<span class="rate-box__you">${editingReview ? 'Editar reseña de' : 'Tu puntaje,'} ${profileLink(u.id, u.name)}</span></div>` +
       `<div class="rate-box__row"><div class="rate-box__stars" id="rate-stars"></div><button class="rate-clear" id="rate-clear" ${typeof me.rating === 'number' ? '' : 'hidden'}>borrar</button></div>` +
       readingBlockHTML(b, u) +
@@ -1636,13 +1717,19 @@
     sheet.innerHTML =
       `<div class="sheet__scrim" data-close></div><div class="sheet__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(b.title)}">` +
       `<div class="sheet__hero"><div class="hero__bg hero__bg--book" style="background:${art(b)}"></div><button class="sheet__close" data-close>${icon('close')}</button></div>` +
-      `<div class="sheet__content"><div class="sheet__meta"><span class="eyebrow" style="color:var(--lime)">${(b.genres && b.genres[0]) || 'Libro'}</span>` +
+      `<div class="sheet__content"><div class="sheet__top">` +
+      (reviewMode
+        ? `<span class="sheet__cover"><span class="poster__img" style="background:${art(b)}"></span></span>`
+        : `<button type="button" class="sheet__cover" data-cover-edit aria-label="Cambiar la portada" title="Cambiar la portada"><span class="poster__img" style="background:${art(b)}"></span><span class="sheet__coveredit">${icon('edit')}</span></button>`) +
+      `<div class="sheet__headtxt"><div class="sheet__meta"><span class="eyebrow" style="color:var(--lime)">${(b.genres && b.genres[0]) || 'Libro'}</span>` +
       [b.author, b.year].filter(Boolean).map((x) => `<span class="dot-sep">·</span><span class="eyebrow">${escapeHtml(String(x))}</span>`).join('') + `</div>` +
       `<h2 class="sheet__title">${escapeHtml(b.title)}</h2>` +
+      (reviewMode ? '' : `<button type="button" class="btn btn--soft btn--xs" data-cover-edit>${icon('photo_camera')} Cambiar portada</button>`) +
+      `</div></div>` +
       `<div class="sheet__genres">${(b.genres || []).map((g) => `<span class="gtag">${g}</span>`).join('')}</div>` +
       (!reviewMode ? `<p class="sheet__synopsis">${escapeHtml(b.synopsis || '')}</p>` : '') +
       (editorVisible ? editor : readonlyReview) +
-      (!reviewMode && others.length ? `<div class="other-verdict"><div class="other-verdict__head">Lo que dijeron los demás</div>` +
+      (others.length ? `<div class="other-verdict"><div class="other-verdict__head">Lo que dijeron los demás</div>` +
         others.map(({ u: ou, e }) => `<div class="verdict">${avatarHTML(ou, 'avatar verdict__avatar')}<div class="verdict__main"><div class="verdict__row">${profileLink(ou.id, ou.name, 'verdict__name')}` +
           (typeof e.rating === 'number' ? `${starsMarkup(e.rating, 'sm')}<span class="stars-value">${e.rating.toFixed(1)}</span>` : '<span class="verdict__none">sin puntaje</span>') +
           (e.liked ? `<span class="like is-liked">${icon('favorite')}</span>` : '') +
@@ -1693,6 +1780,10 @@
       const reviewLike = $('#review-like', sheet);
       if (reviewLike) reviewLike.addEventListener('click', () => toggleReviewLike(b, reviewOwner, reviewLike));
     }
+    sheet.querySelectorAll('[data-cover-edit]').forEach((el) => el.addEventListener('click', () => openCoverPicker(b, () => {
+      // Se actualiza en el lugar: redibujar la ficha borraría una reseña a medio escribir.
+      sheet.querySelectorAll('.sheet__cover .poster__img, .sheet__hero .hero__bg').forEach((x) => (x.style.background = art(b)));
+    })));
     sheet.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeSheet));
     sheetCloseSeq++; sheet.classList.remove('sheet--closing'); // cancel any in-flight close animation
     sheet.hidden = false; document.body.style.overflow = 'hidden'; document.addEventListener('keydown', onSheetKey);
@@ -2099,7 +2190,8 @@
     else K.toast('Esa reseña ya no está disponible.', 'bad');
     history.replaceState({}, '', location.pathname + location.hash);
   }
-  function startApp() { applyAccent(); wireProfileNavigation(); wireHashRouting(); renderHeader(); const inicio = parseHash(); setRoute(inicio ? inicio.route : 'home', inicio ? { uid: inicio.uid } : {}); setTimeout(openDeepLink, 40); window.addEventListener('scroll', onScroll, { passive: true }); onScroll(); }
+  function announceJoin() { if (store.takeJoined()) K.toast('Listo: lo que tenías guardado acá ya lo ven todos ✓'); }
+  function startApp() { setTimeout(announceJoin, 900); applyAccent(); wireProfileNavigation(); wireHashRouting(); renderHeader(); const inicio = parseHash(); setRoute(inicio ? inicio.route : 'home', inicio ? { uid: inicio.uid } : {}); setTimeout(openDeepLink, 40); window.addEventListener('scroll', onScroll, { passive: true }); onScroll(); }
   (async () => {
     // Load saved Google Books key
     try { const k = localStorage.getItem('PRB_gbooks_key'); if (k) PRB.keys.googlebooks = k; } catch {}
@@ -2117,6 +2209,7 @@
         painting = false; mergeExtras(); refreshUsers();
         const busy = !$('#sheet').hidden || $('#confirm').hidden === false || document.getElementById('picksheet')?.hidden === false || document.getElementById('addbook')?.hidden === false || document.getElementById('finder') || document.getElementById('notification-center');
         renderHeader();
+        announceJoin();
         if (!busy) renderRoute();
       });
     });

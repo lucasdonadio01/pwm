@@ -612,6 +612,27 @@ window.APPKIT = (function () {
     inp.click();
   }
 
+  /* Portada propia de un libro: recorte vertical (2:3) y liviana, porque se baja junto con la lista. */
+  const COVER_W = 600, COVER_H = 900, COVER_BYTES = 90 * 1024, MAX_COVER_UPLOAD = 25 * 1024 * 1024;
+  function pickCover(onReady) {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', async () => {
+      const file = inp.files && inp.files[0];
+      inp.remove();
+      if (!file) return;
+      if (file.size > MAX_COVER_UPLOAD) return toast('Esa imagen pesa más de 25MB. Probá con una más chica.', 'bad');
+      try {
+        openCropper(await readAsDataURL(file), async (out) => {
+          try { onReady(await shrinkImage(out, COVER_H, COVER_BYTES)); }
+          catch { toast('No pude procesar la imagen.', 'bad'); }
+        }, { width: COVER_W, height: COVER_H, title: 'Recortá la portada', action: 'Usar portada', keepOverflow: true });
+      } catch { toast('No pude leer la imagen.', 'bad'); }
+    });
+    inp.click();
+  }
+
   /* Visor a pantalla completa para las fotos de una reseña. */
   function openLightbox(urls, start) {
     const list = (urls || []).filter(Boolean);
@@ -683,20 +704,21 @@ window.APPKIT = (function () {
     const opts = size && typeof size === 'object' ? size : {};
     const OUT_W = typeof size === 'number' ? size : (opts.width || 400);
     const OUT_H = typeof size === 'number' ? size : (opts.height || OUT_W);
-    const wide = OUT_W / OUT_H > 1.4;
+    const wide = OUT_W / OUT_H > 1.4, tall = OUT_H / OUT_W > 1.2;
+    const prevOverflow = opts.keepOverflow ? document.body.style.overflow : '';   // se abrió arriba de otra ventana
     let el = document.getElementById('cropper');
     if (!el) { el = document.createElement('div'); el.id = 'cropper'; el.className = 'cropper'; document.body.appendChild(el); }
     el.innerHTML =
       `<div class="cropper__scrim" data-cclose></div><div class="cropper__panel${wide ? ' cropper__panel--wide' : ''}">` +
       `<div class="cropper__head"><h3>${esc(opts.title || 'Recortá tu foto')}</h3><button class="icon-btn" data-cclose aria-label="Cerrar">${icon('close')}</button></div>` +
-      `<div class="cropper__stage${wide ? ' cropper__stage--wide' : ''}" id="cr-stage"><canvas id="cr-canvas" width="${OUT_W}" height="${OUT_H}"></canvas><div class="cropper__ring"></div></div>` +
+      `<div class="cropper__stage${wide ? ' cropper__stage--wide' : tall ? ' cropper__stage--tall' : ''}" id="cr-stage"><canvas id="cr-canvas" width="${OUT_W}" height="${OUT_H}"></canvas><div class="cropper__ring"></div></div>` +
       `<label class="cropper__zoom">${icon('zoom_out')}<input type="range" id="cr-zoom" min="100" max="400" value="100">${icon('zoom_in')}</label>` +
       `<p class="cropper__hint">${esc(opts.hint || 'Arrastrá para mover · deslizá para acercar')}</p>` +
       `<div class="confirm__actions"><button class="btn btn--soft" data-cclose>Cancelar</button>` +
       `<button class="btn btn--accent" id="cr-ok">${icon('check')} ${esc(opts.action || 'Usar esta foto')}</button></div></div>`;
     el.hidden = false;
     document.body.style.overflow = 'hidden';
-    const close = () => { el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; };
+    const close = () => { el.hidden = true; el.innerHTML = ''; document.body.style.overflow = prevOverflow; };
     el.querySelectorAll('[data-cclose]').forEach((b) => b.addEventListener('click', close));
 
     const cv = el.querySelector('#cr-canvas'), ctx = cv.getContext('2d');
@@ -1501,7 +1523,7 @@ window.APPKIT = (function () {
     rampAt, autoColor, tierRows, normalizeRows, newRowId, openRowEditor,
     accounts, activity, sha256, pinPad, DEFAULT_PIN,
     pickPhoto, pickGif, pickBackground, openCropper, profileBackground, MAX_UPLOAD, MAX_GIF_UPLOAD,
-    pickReviewPics, openLightbox, shrinkImage, MAX_REVIEW_PICS,
+    pickReviewPics, pickCover, openLightbox, shrinkImage, MAX_REVIEW_PICS,
     shareLink, appUrl,
     renderBoardImage, shareBoardImage, openShareBoard,
   };

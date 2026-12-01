@@ -70,7 +70,9 @@ WM.store = (function () {
       sbFetch(`settings?app=eq.${c.app}&select=key&key=like.${PIX_PREFIX}*`),
     ]);
     const nextSettings = {};
-    if (res2.ok) { (await res2.json()).forEach((r) => (nextSettings[r.key] = r.value)); }
+    // Cortar si falla: seguir con "vacío" haría que el próximo guardado pise la nube con casi nada.
+    if (!res2.ok) throw new Error('sb settings ' + res2.status);
+    (await res2.json()).forEach((r) => (nextSettings[r.key] = r.value));
     if (res3.ok) { pixIndex = new Set((await res3.json()).map((r) => r.key)); pixReady = true; pixCache.clear(); }
     state = next; settings = nextSettings;
     await pullShared();
