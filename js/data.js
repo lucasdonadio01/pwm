@@ -12551,6 +12551,10 @@ WM.letterboxd = {
       "rating": 5,
       "review": "Realmente no había nada que este hombre no pudiera hacer. El rey literalmente 👑",
       "loggedAt": "2026-06-09T16:38:07.000Z"
+    },
+    "the-hunger-games-catching-fire": {
+      "rating": 4,
+      "loggedAt": "2026-12-05T00:30:46.000Z"
     }
   },
   "vicky": {
