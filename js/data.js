@@ -12462,7 +12462,7 @@ WM.letterboxd = {
       "rating": 5
     },
     "the-hunger-games-catching-fire": {
-      "rating": 4,
+      "rating": 4.5,
       "loggedAt": "2026-12-05T00:30:46.000Z"
     },
     "the-invisible-guest": {
@@ -12556,6 +12556,10 @@ WM.letterboxd = {
       "rating": 5,
       "review": "Realmente no había nada que este hombre no pudiera hacer. El rey literalmente 👑",
       "loggedAt": "2026-06-09T16:38:07.000Z"
+    },
+    "the-hunger-games-mockingjay-part-1": {
+      "rating": 4,
+      "loggedAt": "2026-12-06T22:26:18.000Z"
     }
   },
   "vicky": {
