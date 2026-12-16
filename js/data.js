@@ -8229,6 +8229,11 @@ WM.letterboxd = {
       "rating": 4.5,
       "review": "El excelente uso del color me voló la cabeza",
       "loggedAt": "2026-06-13T21:51:57.000Z"
+    },
+    "avengers-doomsday": {
+      "rating": 4,
+      "review": "This review may contain spoilers. Doom y Wanda podían haber sido un dúo inseparable",
+      "loggedAt": "2026-12-16T07:18:43.000Z"
     }
   },
   "vicky": {}
