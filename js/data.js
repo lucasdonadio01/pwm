@@ -6331,6 +6331,28 @@ WM.movies = [
     "trailer": null,
     "tmdb": 411088,
     "featured": false
+  },
+  {
+    "id": "the-matrix",
+    "title": "Matrix",
+    "year": 1999,
+    "kind": "movie",
+    "owner": "watched",
+    "director": "Lana Wachowski",
+    "runtime": 138,
+    "imdb": null,
+    "rt": null,
+    "synopsis": "Thomas Anderson lleva una doble vida: por el día es programador en una importante empresa de software, y por la noche un hacker informático llamado Neo. Su vida no volverá a ser igual cuando unos misteriosos personajes le inviten a descubrir la respuesta a la pregunta que no le deja dormir: ¿qué es Matrix?",
+    "genres": [
+      "Acción",
+      "Ciencia ficción"
+    ],
+    "lang": "en",
+    "backdrop": "https://image.tmdb.org/t/p/original/bFrAd2tAgmuS81EOSrNobqZ0eks.jpg",
+    "poster": "https://image.tmdb.org/t/p/w780/8rT9kG2EYkZpJmYCuTJNnPDEube.jpg",
+    "trailer": null,
+    "tmdb": 603,
+    "popularity": 0
   }
 ];
 
@@ -6673,6 +6695,10 @@ WM.letterboxd = {
     "the-invisible-guest": {
       "rating": 4.5,
       "loggedAt": "2026-11-22T16:40:21.000Z"
+    },
+    "the-matrix": {
+      "rating": 4.5,
+      "loggedAt": "2026-12-30T22:53:46.000Z"
     }
   },
   "vicky": {}
