@@ -6353,6 +6353,29 @@ WM.movies = [
     "trailer": null,
     "tmdb": 411088,
     "featured": false
+  },
+  {
+    "id": "i-am-legend",
+    "title": "Soy leyenda",
+    "year": 2007,
+    "kind": "movie",
+    "owner": "watched",
+    "director": "Francis Lawrence",
+    "runtime": 100,
+    "imdb": null,
+    "rt": null,
+    "synopsis": "Año 2012. Robert Neville es el último hombre vivo que hay sobre la Tierra, pero no está solo. Los demás seres humanos se han convertido en unos mutantes nocturnos llamados \"Darkseekers\" y todos ansían beber su sangre. Durante el día vive en estado de alerta, como un cazador, y busca a los muertos vivientes mientras duermen; pero durante la noche debe esconderse de ellos y esperar el amanecer. Esta pesadilla empezó hace tres años: Neville era un brillante científico, pero no pudo impedir la expansión de un terrible virus creado por el hombre. Él ha sobrevivido porque es inmune al virus; todos los días envía mensajes por radio con la esperanza de que haya otros supervivientes, pero es inútil. Lo único que puede hacer es buscar una fórmula que le permita utilizar su sangre inmune para devolverles a los hombres su naturaleza. Pero está en inferioridad de condiciones y el tiempo se acaba.",
+    "genres": [
+      "Drama",
+      "Ciencia ficción",
+      "Suspense"
+    ],
+    "lang": "en",
+    "backdrop": "https://image.tmdb.org/t/p/original/ePgD1cwmklyrFBjl6z96IuixuSY.jpg",
+    "poster": "https://image.tmdb.org/t/p/w780/pO1SrJgf5BumqcIRkYviSGIFdmX.jpg",
+    "trailer": null,
+    "tmdb": 6479,
+    "popularity": 0
   }
 ];
 
@@ -6700,6 +6723,10 @@ WM.letterboxd = {
     "the-invisible-guest": {
       "rating": 4.5,
       "loggedAt": "2026-11-22T16:40:21.000Z"
+    },
+    "i-am-legend": {
+      "rating": 4,
+      "loggedAt": "2027-01-02T03:25:36.000Z"
     }
   },
   "vicky": {}
